@@ -530,7 +530,7 @@
 
   <script>
     // --- Configuration matching your trained MonCRNN128 model ---
-    const MODEL_PATH = './moncrnn128_custom.onnx';
+    const MODEL_PATH = 'https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/moncrnn128_custom.onnx';
     const CHARSET_PATH = './charset.txt';
     const TARGET_W = 1024;
     const TARGET_H = 160;
@@ -614,7 +614,7 @@
     // --- Load Mon ONNX model + charset.txt lazily ---
     async function ensureMonModel() {
       if (ortSession && charset.length > 0) return;
-      setStatus('Loading charset.txt & MonCRNN128 ONNX model (first load may take a few seconds)...');
+      setStatus('Loading charset.txt & MonCRNN128 ONNX model from Hugging Face (first load may take a few seconds)...');
 
       ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 
@@ -900,5 +900,3 @@
       setStatus('Cleared.');
     });
   </script>
-</body>
-</html>
