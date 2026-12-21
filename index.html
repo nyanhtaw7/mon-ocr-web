@@ -628,9 +628,9 @@
       }
 
       const rawText = await csResp.text();
-      // Index 0 is reserved for CTC blank token; characters start at index 1
-      charset = rawText.replace(/\r/g, '').split('\n');
-      if (charset[charset.length - 1] === '') charset.pop();
+      const cleaned = rawText.replace(/[\r\n]/g, '');
+      // Handle both single-line charset.txt and one-char-per-line charset.txt
+      charset = Array.from(cleaned);
 
       ortSession = session;
     }
@@ -900,3 +900,5 @@
       setStatus('Cleared.');
     });
   </script>
+</body>
+</html>
