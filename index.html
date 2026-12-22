@@ -3,959 +3,366 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bemon OCR — Mon & Multilingual Document Scanner</title>
-  <!-- ONNX Runtime Web (pinned to 1.31.1) -->
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
-  <!-- Tesseract.js v5 for English / Burmese / Thai / Multilingual OCR & Line Detection -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <title>Mon OCR — OCR မန်</title>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
   <style>
     :root {
-      --bg: #f6f7f9;
+      --bg: #f8fafc;
       --card: #ffffff;
-      --text: #16181d;
-      --muted: #5c6370;
-      --border: #e1e4ea;
-      --accent: #1d4ed8;
-      --accent-hover: #1e40af;
-      --accent-soft: #eff6ff;
-      --success: #0f766e;
-      --danger: #b91c1c;
-      --radius: 12px;
-      --shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.04);
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #e2e8f0;
     }
-
-    * { box-sizing: border-box; }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Padauk", "Pyidaungsu", "Noto Sans Myanmar", sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", "Pyidaungsu", "Noto Sans Myanmar", sans-serif;
       background: var(--bg);
       color: var(--text);
+      padding: 24px 16px;
       line-height: 1.5;
     }
-
-    header {
-      background: var(--card);
-      border-bottom: 1px solid var(--border);
-      padding: 16px 24px;
-    }
-
-    .header-inner {
-      max-width: 1120px;
+    .container {
+      max-width: 780px;
       margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
     }
-
-    .brand {
+    header {
       display: flex;
+      justify-content: space-between;
       align-items: center;
       gap: 12px;
-    }
-
-    .logo {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      background: var(--accent);
-      color: #fff;
-      font-weight: 700;
-      font-size: 18px;
-      display: grid;
-      place-items: center;
-    }
-
-    h1 {
-      margin: 0;
-      font-size: 1.2rem;
-      font-weight: 700;
-    }
-
-    .subtitle {
-      margin: 0;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-
-    .badge {
-      font-size: 0.78rem;
-      color: var(--success);
-      background: #f0fdfa;
-      border: 1px solid #99f6e4;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-weight: 600;
-    }
-
-    main {
-      max-width: 1120px;
-      margin: 24px auto;
-      padding: 0 20px 24px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 20px;
-    }
-
-    @media (max-width: 860px) {
-      main { grid-template-columns: 1fr; }
-    }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .section-title {
-      margin: 0;
-      font-size: 0.92rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
-    }
-
-    .control-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    label {
-      font-size: 0.88rem;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    select, input[type="number"] {
-      width: 100%;
-      padding: 9px 12px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 0.92rem;
-      background: #fff;
-      color: var(--text);
-    }
-
-    .presets {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-
-    .preset-btn {
-      padding: 9px 8px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: #fff;
-      color: var(--text);
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-
-    .preset-btn:hover {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-    }
-
-    .preset-btn.active {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: #fff;
-    }
-
-    .dropzone {
-      border: 2px dashed var(--border);
-      border-radius: var(--radius);
-      padding: 28px 16px;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      background: #fafbfc;
-    }
-
-    .dropzone:hover, .dropzone.dragover {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-    }
-
-    .dropzone input { display: none; }
-
-    .dropzone strong {
-      display: block;
-      font-size: 0.96rem;
-      margin-bottom: 4px;
-    }
-
-    .dropzone span {
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-
-    .preview-wrap {
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .preview-wrap img {
-      max-width: 100%;
-      max-height: 260px;
-      object-fit: contain;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #f3f4f6;
-    }
-
-    details {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      background: #fafbfc;
-    }
-
-    summary {
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      color: var(--muted);
-    }
-
-    .adv-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-top: 10px;
-    }
-
-    .btn-primary {
-      width: 100%;
-      padding: 12px 16px;
-      border: none;
-      border-radius: 10px;
-      background: var(--accent);
-      color: #fff;
-      font-size: 0.98rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-
-    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
-    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
-
-    .status {
-      font-size: 0.84rem;
-      color: var(--muted);
-      padding: 8px 12px;
-      background: #f3f4f6;
-      border-radius: 8px;
-      min-height: 36px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .status.error {
-      background: #fef2f2;
-      color: var(--danger);
-      border: 1px solid #fecaca;
-    }
-
-    .toolbar {
-      display: flex;
-      gap: 8px;
+      margin-bottom: 18px;
       flex-wrap: wrap;
     }
-
-    .btn-secondary {
-      padding: 7px 14px;
+    h1 { font-size: 1.45rem; font-weight: 700; }
+    .lang-toggle {
+      display: inline-flex;
       border: 1px solid var(--border);
       border-radius: 8px;
+      overflow: hidden;
+    }
+    .lang-toggle button {
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .lang-toggle button.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 18px;
+    }
+    .upload-box {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      text-align: center;
+      margin-bottom: 16px;
+      background: #f1f5f9;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .upload-box:hover { border-color: var(--primary); }
+    .upload-box input { display: none; }
+    #preview {
+      max-width: 100%;
+      max-height: 240px;
+      margin: 12px auto 0;
+      display: none;
+      border-radius: 8px;
+      border: 1px solid var(--border);
       background: #fff;
-      color: var(--text);
-      font-size: 0.84rem;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    button.primary {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 0.95rem;
       font-weight: 600;
       cursor: pointer;
     }
-
-    .btn-secondary:hover {
-      background: #f3f4f6;
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      cursor: pointer;
     }
-
+    #status {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
     textarea {
       width: 100%;
-      min-height: 290px;
-      resize: vertical;
+      min-height: 150px;
       padding: 14px;
       border: 1px solid var(--border);
       border-radius: 10px;
-      font-size: 1.05rem;
-      line-height: 1.8;
-      font-family: "Padauk", "Pyidaungsu", "Noto Sans Myanmar", system-ui, sans-serif;
-      color: var(--text);
-      background: #fcfcfd;
+      font-size: 1.15rem;
+      font-family: "Pyidaungsu", "Noto Sans Myanmar", system-ui, sans-serif;
+      resize: vertical;
     }
-
-    .lines-preview {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 240px;
-      overflow-y: auto;
-      padding-right: 4px;
-    }
-
-    .line-item {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px;
-      background: #fff;
-    }
-
-    .line-item img {
-      width: 100%;
-      max-height: 48px;
-      object-fit: contain;
-      object-position: left;
-      background: #f9fafb;
-      border-radius: 4px;
-      display: block;
-    }
-
-    .line-item small {
-      display: block;
-      font-size: 0.72rem;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    .hint {
+    .badge {
+      display: inline-block;
+      margin-top: 12px;
       font-size: 0.8rem;
       color: var(--muted);
-      margin: 0;
-    }
-
-    .about-card {
-      max-width: 1120px;
-      margin: 0 auto 24px;
-      padding: 0 20px;
-    }
-
-    .about-inner {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 24px 28px;
-      box-shadow: var(--shadow);
-    }
-
-    .about-inner h2 {
-      margin: 0 0 10px;
-      font-size: 1.05rem;
-      font-weight: 700;
-    }
-
-    .about-inner p {
-      margin: 0 0 12px;
-      font-size: 0.92rem;
-      color: #374151;
-      line-height: 1.65;
-    }
-
-    .about-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-      font-size: 0.84rem;
-      color: var(--muted);
-    }
-
-    .about-meta a {
-      color: var(--accent);
-      text-decoration: none;
-      font-weight: 600;
-    }
-
-    .about-meta a:hover {
-      text-decoration: underline;
-    }
-
-    footer {
-      text-align: center;
-      font-size: 0.8rem;
-      color: var(--muted);
-      padding: 0 20px 32px;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="header-inner">
-      <div class="brand">
-        <div class="logo">မ</div>
-        <div>
-          <h1>Bemon OCR</h1>
-          <p class="subtitle">Free client-side Mon &amp; multilingual document scanner</p>
-        </div>
+  <div class="container">
+    <header>
+      <h1 data-i18n="title">Mon OCR — OCR မန်</h1>
+      <div class="lang-toggle">
+        <button id="btn-en" class="active" onclick="setLang('en')">EN</button>
+        <button id="btn-mnw" onclick="setLang('mnw')">မန်</button>
       </div>
-      <div class="badge">Private • Runs locally in your browser</div>
+    </header>
+
+    <p class="subtitle" data-i18n="subtitle">
+      Auto-detects Mon &amp; Burmese text directly in your browser using the v2 model.
+    </p>
+
+    <label class="upload-box" for="fileInput">
+      <div data-i18n="uploadPrompt">Click or drop a line image (PNG / JPG)</div>
+      <input id="fileInput" type="file" accept="image/*" />
+      <img id="preview" alt="Uploaded preview" />
+    </label>
+
+    <div class="actions">
+      <button id="runBtn" class="primary" disabled data-i18n="runBtn">Read Text</button>
+      <button id="copyBtn" class="secondary" data-i18n="copyBtn">Copy</button>
     </div>
-  </header>
 
-  <main>
-    <!-- LEFT: Upload & Settings -->
-    <section class="card">
-      <h2 class="section-title">1. Input &amp; Language Settings</h2>
-
-      <div class="control-group">
-        <label for="engineSelect">OCR Language Mode</label>
-        <select id="engineSelect">
-          <option value="mon">Mon Only (Custom MonCRNN128 ONNX)</option>
-          <option value="mon+eng">Mon + English (Run both on same scan)</option>
-          <option value="mon+mya">Mon + Burmese (Run both on same scan)</option>
-          <option value="eng">English Only (Tesseract.js)</option>
-          <option value="mya">Burmese Only (Tesseract.js)</option>
-          <option value="tha">Thai Only (Tesseract.js)</option>
-          <option value="eng+mya">English + Burmese (Tesseract.js)</option>
-          <option value="eng+tha">English + Thai (Tesseract.js)</option>
-        </select>
-        <p class="hint">
-          Choose <strong>Mon + English</strong> or <strong>Mon + Burmese</strong> when your page mixes Mon script with another language.
-        </p>
-      </div>
-
-      <div class="control-group">
-        <label>Document Preset (for Mon line splitting)</label>
-        <div class="presets">
-          <button type="button" class="preset-btn active" data-preset="book">Vintage Book</button>
-          <button type="button" class="preset-btn" data-preset="clean">Clean Text</button>
-          <button type="button" class="preset-btn" data-preset="single">Single Line</button>
-        </div>
-      </div>
-
-      <div class="dropzone" id="dropzone">
-        <input type="file" id="fileInput" accept="image/*" />
-        <strong>Drop an image here or click to browse</strong>
-        <span>Supports PNG, JPG, JPEG, WebP — images never leave your device</span>
-      </div>
-
-      <div class="preview-wrap" id="previewWrap">
-        <label>Selected Image</label>
-        <img id="previewImg" alt="Uploaded scan preview" />
-      </div>
-
-      <details>
-        <summary>Advanced line-splitting options (Mon model)</summary>
-        <div class="adv-grid">
-          <div class="control-group">
-            <label for="inkThreshold">Row ink thresh</label>
-            <input type="number" id="inkThreshold" step="0.01" min="0.01" max="0.5" value="0.06" />
-          </div>
-          <div class="control-group">
-            <label for="padTop">Pad top (px)</label>
-            <input type="number" id="padTop" min="0" max="40" value="4" />
-          </div>
-          <div class="control-group">
-            <label for="padBottom">Pad bottom (px)</label>
-            <input type="number" id="padBottom" min="0" max="40" value="6" />
-          </div>
-        </div>
-      </details>
-
-      <button type="button" class="btn-primary" id="runBtn" disabled>Run OCR</button>
-      <div class="status" id="statusBox">Upload an image to begin.</div>
-    </section>
-
-    <!-- RIGHT: Extracted Text -->
-    <section class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-        <h2 class="section-title">2. Extracted Text</h2>
-        <div class="toolbar">
-          <button type="button" class="btn-secondary" id="copyBtn">Copy Text</button>
-          <button type="button" class="btn-secondary" id="downloadBtn">Download .txt</button>
-          <button type="button" class="btn-secondary" id="clearBtn">Clear</button>
-        </div>
-      </div>
-
-      <textarea id="outputText" placeholder="Extracted text will appear here..."></textarea>
-
-      <div id="linesSection" style="display:none;">
-        <label style="display:block; margin-bottom:6px;">Detected Mon Lines (<span id="lineCount">0</span>)</label>
-        <div class="lines-preview" id="linesPreview"></div>
-      </div>
-    </section>
-  </main>
-
-  <section class="about-card" id="about">
-    <div class="about-inner">
-      <h2>About This Project &amp; Story</h2>
-      <p>
-        Hi, I'm <strong>Nyan Htaw</strong>. I built <strong>Bemon OCR</strong> to help preserve and digitize
-        Mon script—a rich, low-resource language that still has very few open, easy-to-use OCR tools.
-        Old printed Mon books and scanned documents are hard to search, copy, or archive by hand, so I
-        started fine-tuning a custom <code>MonCRNN128</code> model on both digital fonts and real-world
-        vintage scans.
-      </p>
-      <p>
-        My goal is to keep this tool free, fast, and private for the Mon community, researchers, and
-        readers everywhere. Everything runs directly in your browser using ONNX Runtime Web and
-        Tesseract.js, so your scanned pages never leave your device.
-      </p>
-      <div class="about-meta">
-        <span>Created by <strong>Nyan Htaw</strong></span>
-        <span>Website: <a href="https://bemon.us">bemon.us</a></span>
-        <span>GitHub: <a href="https://github.com/nyanhtaw7" target="_blank" rel="noopener">github.com/nyanhtaw7</a></span>
-        <span>Model: MonCRNN128 ONNX (v0.1 experimental)</span>
-      </div>
-    </div>
-  </section>
-
-  <footer>
-    &copy; 2026 Nyan Htaw &mdash; Bemon OCR. Free &amp; client-side for the Mon community.
-  </footer>
+    <div id="status" data-i18n="loadingModel">Loading v2 OCR model...</div>
+    <textarea id="output" data-i18n-placeholder="outputPlaceholder" placeholder="Recognized text will appear here..."></textarea>
+    <div class="badge" data-i18n="modelBadge">Model: moncrnn128_v2.onnx (Mon + Burmese Auto-Detect)</div>
+  </div>
 
   <script>
-    // --- Configuration matching your trained MonCRNN128 model ---
-    const MODEL_PATH = 'https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/moncrnn128_custom.onnx';
-    const CHARSET_PATH = './charset.txt';
-    const TARGET_W = 1024;
-    const TARGET_H = 160;
+    // ==========================================
+    // 1. LIVE HUGGING FACE MODEL URLS
+    // ==========================================
+    const MODEL_URL   = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/moncrnn128_v2.onnx";
+    const CHARSET_URL = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/charset.txt";
+    const IMG_H = 160;
+    const IMG_W = 1024;
 
-    let ortSession = null;
-    let charset = [];
-    let currentImage = null;
-    let currentPreset = 'book';
-
-    const dropzone = document.getElementById('dropzone');
-    const fileInput = document.getElementById('fileInput');
-    const previewWrap = document.getElementById('previewWrap');
-    const previewImg = document.getElementById('previewImg');
-    const runBtn = document.getElementById('runBtn');
-    const statusBox = document.getElementById('statusBox');
-    const outputText = document.getElementById('outputText');
-    const engineSelect = document.getElementById('engineSelect');
-    const inkThresholdInput = document.getElementById('inkThreshold');
-    const padTopInput = document.getElementById('padTop');
-    const padBottomInput = document.getElementById('padBottom');
-    const linesSection = document.getElementById('linesSection');
-    const linesPreview = document.getElementById('linesPreview');
-    const lineCount = document.getElementById('lineCount');
-
-    function setStatus(msg, isError = false) {
-      statusBox.textContent = msg;
-      statusBox.className = isError ? 'status error' : 'status';
-    }
-
-    // --- Preset buttons ---
-    const PRESETS = {
-      book: { ink: 0.06, padTop: 4, padBottom: 6 },
-      clean: { ink: 0.03, padTop: 6, padBottom: 8 },
-      single: { ink: 0.0, padTop: 0, padBottom: 0 }
+    // ==========================================
+    // 2. TRANSLATIONS (EN / MON)
+    // ==========================================
+    const translations = {
+      en: {
+        title: "Mon OCR — OCR မန်",
+        subtitle: "Auto-detects Mon & Burmese text directly in your browser using the v2 model.",
+        uploadPrompt: "Click or drop a line image (PNG / JPG)",
+        runBtn: "Read Text",
+        copyBtn: "Copy",
+        copied: "Copied!",
+        loadingModel: "Loading v2 OCR model...",
+        modelReady: "Ready — upload an image to start.",
+        running: "Reading text...",
+        done: "Done!",
+        errorLoad: "Failed to load model or charset. Check browser console.",
+        errorRun: "Error during recognition.",
+        outputPlaceholder: "Recognized text will appear here...",
+        modelBadge: "Model: moncrnn128_v2.onnx (Mon + Burmese Auto-Detect)"
+      },
+      mnw: {
+        title: "OCR မန် — ဗှ်လိက်မန်",
+        subtitle: "ဗှ်လိက်မန် ကေုာံ လိက်ဗၟာ အလဵုအလဵု နကဵု v2 model",
+        uploadPrompt: "ဍဵုတုဲ စွံဗီုလိက် (PNG / JPG)",
+        runBtn: "ဗှ်လိက်",
+        copyBtn: "ကၠောန်ကော်ပဳ",
+        copied: "ကၠောန်ကော်ပဳတုဲယျ!",
+        loadingModel: "ဗှ်ဒၟံင် v2 OCR model...",
+        modelReady: "တုဲဒှ်ယျ — ပတိုန်ဗီုလိက်တုဲ ဗှ်မာန်ယျ။",
+        running: "ဗှ်ဒၟံင်လိက်...",
+        done: "တုဲဒှ်ယျ!",
+        errorLoad: "ဖျေံ model ဟွံဂွံ။",
+        errorRun: "ဗှ်လိက် ဟွံဂွံ။",
+        outputPlaceholder: "လိက်မဗှ်ဂွံတံ သ္ပမံက်ထ္ၜးအဏံ...",
+        modelBadge: "Model: moncrnn128_v2.onnx (မန် + ဗၟာ)"
+      }
     };
 
-    document.querySelectorAll('.preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentPreset = btn.dataset.preset;
-        const p = PRESETS[currentPreset];
-        inkThresholdInput.value = p.ink;
-        padTopInput.value = p.padTop;
-        padBottomInput.value = p.padBottom;
+    let currentLang = "en";
+    let statusKey = "loadingModel";
+
+    function setLang(lang) {
+      currentLang = lang;
+      document.getElementById("btn-en").classList.toggle("active", lang === "en");
+      document.getElementById("btn-mnw").classList.toggle("active", lang === "mnw");
+      const t = translations[lang];
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (t[key]) el.textContent = t[key];
       });
-    });
-
-    // --- File upload & drag-drop ---
-    dropzone.addEventListener('click', () => fileInput.click());
-    dropzone.addEventListener('dragover', e => {
-      e.preventDefault();
-      dropzone.classList.add('dragover');
-    });
-    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
-    dropzone.addEventListener('drop', e => {
-      e.preventDefault();
-      dropzone.classList.remove('dragover');
-      if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
-    });
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files.length) loadFile(fileInput.files[0]);
-    });
-
-    function loadFile(file) {
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const img = new Image();
-        img.onload = () => {
-          currentImage = img;
-          previewImg.src = ev.target.result;
-          previewWrap.style.display = 'flex';
-          runBtn.disabled = false;
-          setStatus(`Loaded ${file.name} (${img.naturalWidth}×${img.naturalHeight}px). Ready to scan.`);
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    // --- Load Mon ONNX model + charset.txt lazily ---
-    async function ensureMonModel() {
-      if (ortSession && charset.length > 0) return;
-      setStatus('Loading charset.txt & MonCRNN128 ONNX model from Hugging Face (first load may take a few seconds)...');
-
-      ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
-
-      const [csResp, session] = await Promise.all([
-        fetch(CHARSET_PATH),
-        ort.InferenceSession.create(MODEL_PATH, { executionProviders: ['wasm'] })
-      ]);
-
-      if (!csResp.ok) {
-        throw new Error(`Could not load ${CHARSET_PATH} (HTTP ${csResp.status}). Make sure it is uploaded next to index.html.`);
-      }
-
-      const rawText = await csResp.text();
-      const cleaned = rawText.replace(/[\r\n]/g, '');
-      charset = Array.from(cleaned);
-
-      ortSession = session;
-    }
-
-    // --- Convert image to grayscale canvas & apply contrast stretch ---
-    function imageToGrayscaleCanvas(img, stretchContrast = true) {
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const ctx = c.getContext('2d');
-      ctx.drawImage(img, 0, 0);
-      const imageData = ctx.getImageData(0, 0, c.width, c.height);
-      const d = imageData.data;
-
-      let min = 255, max = 0;
-      const gray = new Uint8Array(c.width * c.height);
-      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-        const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
-        gray[p] = g;
-        if (g < min) min = g;
-        if (g > max) max = g;
-      }
-
-      if (stretchContrast && max > min) {
-        const scale = 255 / (max - min);
-        for (let p = 0; p < gray.length; p++) {
-          const v = Math.max(0, Math.min(255, Math.round((gray[p] - min) * scale)));
-          gray[p] = v;
-        }
-      }
-
-      for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-        d[i] = d[i + 1] = d[i + 2] = gray[p];
-        d[i + 3] = 255;
-      }
-      ctx.putImageData(imageData, 0, 0);
-      return { canvas: c, gray, width: c.width, height: c.height };
-    }
-
-    // --- Fallback: Split page into horizontal text line crops ---
-    function splitLines(grayObj) {
-      const { canvas, gray, width, height } = grayObj;
-      if (currentPreset === 'single') {
-        return [{ canvas, y0: 0, y1: height }];
-      }
-
-      const rowInkThresh = parseFloat(inkThresholdInput.value) || 0.06;
-      const padTop = parseInt(padTopInput.value, 10) || 4;
-      const padBottom = parseInt(padBottomInput.value, 10) || 6;
-
-      const dark = new Float32Array(height);
-      for (let y = 0; y < height; y++) {
-        let darkCount = 0;
-        const rowOff = y * width;
-        for (let x = 0; x < width; x++) {
-          if (gray[rowOff + x] < 180) darkCount++;
-        }
-        dark[y] = darkCount / width;
-      }
-
-      const bands = [];
-      let inBand = false;
-      let start = 0;
-      for (let y = 0; y < height; y++) {
-        if (dark[y] > rowInkThresh && !inBand) {
-          inBand = true;
-          start = y;
-        } else if (dark[y] <= rowInkThresh && inBand) {
-          inBand = false;
-          if (y - start >= 8) bands.push([start, y]);
-        }
-      }
-      if (inBand && height - start >= 8) bands.push([start, height]);
-
-      if (bands.length === 0) {
-        return [{ canvas, y0: 0, y1: height }];
-      }
-
-      return bands.map(([y0, y1]) => {
-        const sy = Math.max(0, y0 - padTop);
-        const ey = Math.min(height, y1 + padBottom);
-        const sh = ey - sy;
-        const lineCanvas = document.createElement('canvas');
-        lineCanvas.width = width;
-        lineCanvas.height = sh;
-        const lctx = lineCanvas.getContext('2d');
-        lctx.drawImage(canvas, 0, sy, width, sh, 0, 0, width, sh);
-        return { canvas: lineCanvas, y0: sy, y1: ey };
+      document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+        const key = el.getAttribute("data-i18n-placeholder");
+        if (t[key]) el.placeholder = t[key];
       });
+      document.getElementById("status").textContent = t[statusKey];
     }
 
-    // --- Use Tesseract.js line-box detector to crop clean lines for MonCRNN128 ---
-    async function detectLinesWithTesseract(img, pad = 4) {
-      setStatus('Detecting text lines (Tesseract layout engine)...');
-      const worker = await Tesseract.createWorker('mya', 1);
-      const result = await worker.recognize(img);
-      await worker.terminate();
-
-      const lines = (result.data.lines || []).filter(
-        l => l.bbox && (l.bbox.x1 - l.bbox.x0) >= 12 && (l.bbox.y1 - l.bbox.y0) >= 10
-      );
-
-      if (lines.length === 0) return null;
-
-      // Sort top-to-bottom
-      lines.sort((a, b) => a.bbox.y0 - b.bbox.y0);
-
-      const srcCanvas = document.createElement('canvas');
-      srcCanvas.width = img.naturalWidth;
-      srcCanvas.height = img.naturalHeight;
-      const sctx = srcCanvas.getContext('2d');
-      sctx.drawImage(img, 0, 0);
-
-      return lines.map(l => {
-        const x0 = Math.max(0, l.bbox.x0 - pad * 2);
-        const y0 = Math.max(0, l.bbox.y0 - pad);
-        const x1 = Math.min(img.naturalWidth, l.bbox.x1 + pad * 2);
-        const y1 = Math.min(img.naturalHeight, l.bbox.y1 + pad);
-        const w = Math.max(1, x1 - x0);
-        const h = Math.max(1, y1 - y0);
-
-        const lineCanvas = document.createElement('canvas');
-        lineCanvas.width = w;
-        lineCanvas.height = h;
-        const lctx = lineCanvas.getContext('2d');
-        lctx.fillStyle = '#ffffff';
-        lctx.fillRect(0, 0, w, h);
-        lctx.drawImage(srcCanvas, x0, y0, w, h, 0, 0, w, h);
-
-        return { canvas: lineCanvas, y0, y1 };
-      });
+    function setStatus(key) {
+      statusKey = key;
+      document.getElementById("status").textContent = translations[currentLang][key];
     }
 
-    // --- Prepare a single line canvas as Float32 NCHW tensor [1, 1, 160, 1024] ---
-    function prepareTensor(lineCanvas) {
-      const work = document.createElement('canvas');
-      work.width = TARGET_W;
-      work.height = TARGET_H;
-      const ctx = work.getContext('2d');
+    // ==========================================
+    // 3. LOAD MODEL & CHARSET
+    // ==========================================
+    let session = null;
+    let idx2char = [];
+    let selectedImg = null;
 
-      // Fill white background
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, TARGET_W, TARGET_H);
+    async function init() {
+      try {
+        const res = await fetch(CHARSET_URL);
+        const txt = await res.text();
+        const rawLines = txt.split(/\r?\n/).filter(l => l.length > 0);
+        const chars = (rawLines.length === 1 && rawLines[0].length > 1)
+          ? Array.from(rawLines[0])
+          : rawLines;
+        // Index 0 = CTC blank
+        idx2char = [""].concat(chars);
 
-      // Resize keeping aspect ratio to fit within 1024×160
-      const scale = Math.min(TARGET_W / lineCanvas.width, TARGET_H / lineCanvas.height);
-      const drawW = Math.max(1, Math.round(lineCanvas.width * scale));
-      const drawH = Math.max(1, Math.round(lineCanvas.height * scale));
-      const offsetY = Math.round((TARGET_H - drawH) / 2);
-
-      ctx.drawImage(lineCanvas, 0, 0, lineCanvas.width, lineCanvas.height, 0, offsetY, drawW, drawH);
-
-      const pixels = ctx.getImageData(0, 0, TARGET_W, TARGET_H).data;
-      const floatData = new Float32Array(TARGET_H * TARGET_W);
-      for (let i = 0, p = 0; i < pixels.length; i += 4, p++) {
-        // Normalize to [0, 1]
-        floatData[p] = pixels[i] / 255.0;
+        session = await ort.InferenceSession.create(MODEL_URL, {
+          executionProviders: ["wasm"]
+        });
+        setStatus("modelReady");
+        if (selectedImg) document.getElementById("runBtn").disabled = false;
+      } catch (err) {
+        console.error(err);
+        setStatus("errorLoad");
       }
-
-      return new ort.Tensor('float32', floatData, [1, 1, TARGET_H, TARGET_W]);
     }
 
-    // --- Greedy CTC decode ---
-    function ctcGreedyDecode(tensor) {
-      const dims = tensor.dims; // Expecting [T, 1, C] or [1, T, C]
-      const data = tensor.data;
-      let T, C, getVal;
+    // ==========================================
+    // 4. PREPROCESS & GREEDY CTC DECODE
+    // ==========================================
+    function imageToTensor(img) {
+      const canvas = document.createElement("canvas");
+      canvas.width = IMG_W;
+      canvas.height = IMG_H;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, IMG_W, IMG_H);
+      ctx.drawImage(img, 0, 0, IMG_W, IMG_H);
 
-      if (dims.length === 3 && dims[1] === 1) {
-        T = dims[0];
-        C = dims[2];
-        getVal = (t, c) => data[t * C + c];
-      } else if (dims.length === 3 && dims[0] === 1) {
-        T = dims[1];
-        C = dims[2];
-        getVal = (t, c) => data[t * C + c];
-      } else {
-        throw new Error(`Unexpected ONNX output shape: [${dims.join(', ')}]`);
+      const { data } = ctx.getImageData(0, 0, IMG_W, IMG_H);
+      const floatData = new Float32Array(IMG_H * IMG_W);
+      for (let i = 0; i < IMG_H * IMG_W; i++) {
+        const r = data[i * 4];
+        const g = data[i * 4 + 1];
+        const b = data[i * 4 + 2];
+        // Grayscale normalized to [0, 1] matching PIL convert("L") / 255.0
+        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+        floatData[i] = gray / 255.0;
       }
+      return new ort.Tensor("float32", floatData, [1, 1, IMG_H, IMG_W]);
+    }
 
-      let prev = -1;
-      let out = '';
+    function decodeCTC(outputTensor) {
+      // Output shape: (T=128, B=1, C=277)
+      const [T, B, C] = outputTensor.dims;
+      const arr = outputTensor.data;
+      let result = "";
+      let prev = 0;
       for (let t = 0; t < T; t++) {
         let bestIdx = 0;
         let bestVal = -Infinity;
+        const offset = t * B * C;
         for (let c = 0; c < C; c++) {
-          const v = getVal(t, c);
-          if (v > bestVal) {
-            bestVal = v;
+          const val = arr[offset + c];
+          if (val > bestVal) {
+            bestVal = val;
             bestIdx = c;
           }
         }
         if (bestIdx !== 0 && bestIdx !== prev) {
-          const ch = charset[bestIdx - 1];
-          if (ch !== undefined) out += ch;
+          result += idx2char[bestIdx] || "";
         }
         prev = bestIdx;
       }
-      return out.trim();
+      return result;
     }
 
-    // --- Run Mon ONNX OCR ---
-    async function runMonOCR(img) {
-      await ensureMonModel();
+    // ==========================================
+    // 5. UI EVENTS
+    // ==========================================
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const preview = document.getElementById("preview");
+      preview.src = url;
+      preview.style.display = "block";
 
-      const pad = Math.max(2, parseInt(padTopInput.value, 10) || 4);
-      let lines = null;
+      const img = new Image();
+      img.onload = () => {
+        selectedImg = img;
+        if (session) document.getElementById("runBtn").disabled = false;
+      };
+      img.src = url;
+    });
 
-      if (currentPreset === 'single') {
-        const grayObj = imageToGrayscaleCanvas(img, false);
-        lines = [{ canvas: grayObj.canvas, y0: 0, y1: grayObj.height }];
-      } else {
-        try {
-          lines = await detectLinesWithTesseract(img, pad);
-        } catch (e) {
-          console.warn('Tesseract line detection failed, falling back to row-ink splitter:', e);
-        }
-        if (!lines || lines.length === 0) {
-          const grayObj = imageToGrayscaleCanvas(img, currentPreset === 'book');
-          lines = splitLines(grayObj);
-        }
-      }
-
-      linesPreview.innerHTML = '';
-      lineCount.textContent = lines.length;
-      linesSection.style.display = 'block';
-
-      const inputName = ortSession.inputNames[0];
-      const outputName = ortSession.outputNames[0];
-      const results = [];
-
-      for (let i = 0; i < lines.length; i++) {
-        setStatus(`Mon OCR: reading line ${i + 1} of ${lines.length}...`);
-        const tensor = prepareTensor(lines[i].canvas);
-        const feeds = {};
-        feeds[inputName] = tensor;
-        const output = await ortSession.run(feeds);
-        const text = ctcGreedyDecode(output[outputName]);
-        results.push(text);
-
-        // Append cropped line preview
-        const item = document.createElement('div');
-        item.className = 'line-item';
-        const lineImg = document.createElement('img');
-        lineImg.src = lines[i].canvas.toDataURL('image/png');
-        const cap = document.createElement('small');
-        cap.textContent = `Line ${i + 1}: ${text || '(empty)'}`;
-        item.appendChild(lineImg);
-        item.appendChild(cap);
-        linesPreview.appendChild(item);
-      }
-
-      return results.filter(Boolean).join('\n');
-    }
-
-    // --- Run Tesseract.js OCR for other languages ---
-    async function runTesseractOCR(img, langCode) {
-      setStatus(`Loading ${langCode} language pack (Tesseract.js)...`);
-      const worker = await Tesseract.createWorker(langCode, 1, {
-        logger: m => {
-          if (m.status === 'recognizing text') {
-            setStatus(`Multilingual OCR (${langCode}): ${Math.round(m.progress * 100)}%`);
-          }
-        }
-      });
-      const { data: { text } } = await worker.recognize(img);
-      await worker.terminate();
-      return text.trim();
-    }
-
-    // --- Main Run button ---
-    runBtn.addEventListener('click', async () => {
-      if (!currentImage) return;
-      runBtn.disabled = true;
-      outputText.value = '';
-      linesSection.style.display = 'none';
-
-      const mode = engineSelect.value;
-
+    document.getElementById("runBtn").addEventListener("click", async () => {
+      if (!session || !selectedImg) return;
+      setStatus("running");
       try {
-        if (mode === 'mon') {
-          const monText = await runMonOCR(currentImage);
-          outputText.value = monText;
-        } else if (mode === 'mon+eng' || mode === 'mon+mya') {
-          const extraLang = mode.split('+')[1];
-          const monText = await runMonOCR(currentImage);
-          const otherText = await runTesseractOCR(currentImage, extraLang);
-          outputText.value =
-            `=== Mon (MonCRNN128) ===\n${monText}\n\n` +
-            `=== ${extraLang === 'eng' ? 'English' : 'Burmese'} (Tesseract.js) ===\n${otherText}`;
-        } else {
-          const text = await runTesseractOCR(currentImage, mode);
-          outputText.value = text;
-        }
-        setStatus('Done! Review or edit the extracted text on the right.');
+        const inputTensor = imageToTensor(selectedImg);
+        const feeds = { [session.inputNames[0]]: inputTensor };
+        const results = await session.run(feeds);
+        const outputTensor = results[session.outputNames[0]];
+        document.getElementById("output").value = decodeCTC(outputTensor);
+        setStatus("done");
       } catch (err) {
         console.error(err);
-        setStatus(`Error: ${err.message}`, true);
-      } finally {
-        runBtn.disabled = false;
+        setStatus("errorRun");
       }
     });
 
-    // --- Toolbar buttons ---
-    document.getElementById('copyBtn').addEventListener('click', async () => {
-      if (!outputText.value) return;
-      await navigator.clipboard.writeText(outputText.value);
-      setStatus('Copied extracted text to clipboard.');
+    document.getElementById("copyBtn").addEventListener("click", () => {
+      const out = document.getElementById("output").value;
+      if (!out) return;
+      navigator.clipboard.writeText(out);
+      const btn = document.getElementById("copyBtn");
+      const orig = btn.textContent;
+      btn.textContent = translations[currentLang].copied;
+      setTimeout(() => btn.textContent = orig, 1500);
     });
 
-    document.getElementById('downloadBtn').addEventListener('click', () => {
-      if (!outputText.value) return;
-      const blob = new Blob([outputText.value], { type: 'text/plain;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'bemon-ocr-result.txt';
-      a.click();
-      URL.revokeObjectURL(a.href);
-    });
-
-    document.getElementById('clearBtn').addEventListener('click', () => {
-      outputText.value = '';
-      linesPreview.innerHTML = '';
-      linesSection.style.display = 'none';
-      setStatus('Cleared.');
-    });
+    init();
   </script>
 </body>
 </html>
