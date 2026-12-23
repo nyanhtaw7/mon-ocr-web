@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
- <title>Mon OCR — OCR မန်</title>
+  <title>Mon OCR — OCR မန်</title>
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
       --bg: #f6f7f9;
@@ -76,9 +77,9 @@
       border: 1px solid var(--border);
       background: #fff;
       color: var(--text);
-      padding: 9px 16px;
+      padding: 9px 14px;
       border-radius: 8px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       font-weight: 500;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
@@ -122,7 +123,7 @@
     }
     textarea {
       width: 100%;
-      min-height: 160px;
+      min-height: 180px;
       padding: 12px;
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -147,6 +148,13 @@
       margin: 0;
       font-size: 1.05rem;
     }
+    .debug-bar {
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-family: monospace;
+      word-break: break-all;
+    }
     canvas { display: none; }
   </style>
 </head>
@@ -156,21 +164,21 @@
       <div>
         <h1 data-i18n="title">Mon OCR — OCR မန်</h1>
         <p class="subtitle" data-i18n="subtitle">စက်ဗှ်လိက်မန် (Mon Text Recognition)</p>
-        <span class="badge" data-i18n="autoBadge">Auto-detects Mon (v2)</span>
+        <span class="badge" data-i18n="autoBadge">Auto-detects Mon (v2 Multi-Line)</span>
       </div>
       <button id="langToggle" type="button">ဘာသာမန် (Mon)</button>
     </header>
 
     <div class="card">
       <div class="controls">
-        <label for="imageInput" class="file-label" data-i18n="uploadBtn">Upload Image</label>
-        <input id="imageInput" type="file" accept="image/*" />
+        <label for="imageInput" class="file-label" data-i18n="uploadBtn">Upload Image / PDF</label>
+        <input id="imageInput" type="file" accept="image/*,.pdf,application/pdf" />
         <button id="scanBtn" class="primary" type="button" disabled data-i18n="scanBtn">Scan Text</button>
         <span id="status" class="status" data-i18n="loadingModel">Loading v2 model...</span>
       </div>
 
       <div id="previewBox" class="preview-box">
-        <span class="preview-placeholder" data-i18n="previewHint">Select a text line image to preview</span>
+        <span class="preview-placeholder" data-i18n="previewHint">Select a text image or PDF to preview</span>
       </div>
     </div>
 
@@ -180,19 +188,22 @@
         <button id="copyBtn" type="button" data-i18n="copyBtn">Copy Text</button>
       </div>
       <textarea id="output" readonly placeholder="..."></textarea>
+      <div id="debugInfo" class="debug-bar"></div>
     </div>
   </div>
 
   <canvas id="preprocessCanvas" width="1024" height="160"></canvas>
 
   <script>
+    ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/";
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
     // ==========================================
     // 1. MODEL & CHARSET URLs (v2)
     // ==========================================
-    // Replace YOUR_USERNAME/YOUR_REPO with your Hugging Face repo path
     const MODEL_URL   = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/moncrnn128_v2.onnx";
-    const CHARSET_URL = "https://raw.githubusercontent.com/nyanhtaw7/mon-ocr-web/main/charset.txt";
-
+    const CHARSET_URL = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/charset.txt";
 
     const IMG_H = 160;
     const IMG_W = 1024;
@@ -205,13 +216,13 @@
         toggle: "ဘာသာမန် (Mon)",
         title: "Mon OCR — OCR မန်",
         subtitle: "Mon Text Recognition",
-        autoBadge: "Auto-detects Mon Text (v2)",
-        uploadBtn: "Upload Image",
+        autoBadge: "Auto-detects Mon Text (v2 Multi-Line)",
+        uploadBtn: "Upload Image / PDF",
         scanBtn: "Scan Text",
         copyBtn: "Copy Text",
         copied: "Copied!",
         resultHeading: "Recognized Text",
-        previewHint: "Select a text line image to preview",
+        previewHint: "Select a text image or PDF to preview",
         loadingModel: "Loading v2 model...",
         ready: "Ready (v2 loaded)",
         scanning: "Scanning...",
@@ -223,7 +234,7 @@
         title: "OCR မန် — စက်ဗှ်လိက်မန်",
         subtitle: "စက်ဗှ်လိက်မန်",
         autoBadge: "စၟတ်သမ္တီလိက်မန် အလဵုလဵု (v2)",
-        uploadBtn: "ပတိုန်ဗီုရုပ်",
+        uploadBtn: "ပတိုန်ဗီုရုပ် / PDF",
         scanBtn: "သ္ၚေဝ်လိက်",
         copyBtn: "ကၠောန်လိက်ကော်ပဳ",
         copied: "ကော်ပဳတုဲရ!",
@@ -274,7 +285,7 @@
       try {
         setStatus("loadingModel");
         const charsetResp = await fetch(CHARSET_URL);
-        if (!charsetResp.ok) throw new Error("charset fetch failed");
+        if (!charsetResp.ok) throw new Error("charset fetch failed: HTTP " + charsetResp.status);
         const rawText = (await charsetResp.text()).replace(/\r\n/g, "\n");
         const lines = rawText.split("\n").filter((l) => l.length > 0);
         const chars = lines.length === 1 && lines[0].length > 1 ? Array.from(lines[0]) : lines;
@@ -297,76 +308,225 @@
     }
 
     // ==========================================
-    // 4. PREPROCESS & CTC DECODE
+    // 4. AUTOMATIC HORIZONTAL LINE SPLITTER
     // ==========================================
-    function imageToTensor(img) {
+    function splitIntoLines(img) {
+      const work = document.createElement("canvas");
+      work.width = img.width;
+      work.height = img.height;
+      const wctx = work.getContext("2d", { willReadFrequently: true });
+      wctx.fillStyle = "#ffffff";
+      wctx.fillRect(0, 0, work.width, work.height);
+      wctx.drawImage(img, 0, 0);
+
+      const { data, width, height } = wctx.getImageData(0, 0, work.width, work.height);
+
+      // Count dark pixels in each horizontal row
+      const rowHasInk = new Uint8Array(height);
+      const darkThreshold = 200;
+      const minInkPixels = Math.max(2, Math.floor(width * 0.002));
+
+      for (let y = 0; y < height; y++) {
+        let darkCount = 0;
+        const rowOffset = y * width * 4;
+        for (let x = 0; x < width; x++) {
+          const idx = rowOffset + x * 4;
+          const gray = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+          if (gray < darkThreshold) darkCount++;
+        }
+        if (darkCount >= minInkPixels) rowHasInk[y] = 1;
+      }
+
+      // Group consecutive ink rows into line boxes
+      const rawLines = [];
+      let inLine = false;
+      let startY = 0;
+      for (let y = 0; y < height; y++) {
+        if (rowHasInk[y] && !inLine) {
+          inLine = true;
+          startY = y;
+        } else if (!rowHasInk[y] && inLine) {
+          inLine = false;
+          if (y - startY >= 6) rawLines.push([startY, y]);
+        }
+      }
+      if (inLine && height - startY >= 6) rawLines.push([startY, height]);
+
+      // Merge small vertical gaps (handles Mon/Burmese stacked vowels & diacritics)
+      const merged = [];
+      const maxGap = 2;
+      for (const [s, e] of rawLines) {
+        if (merged.length > 0 && s - merged[merged.length - 1][1] <= maxGap) {
+          merged[merged.length - 1][1] = e;
+        } else {
+          merged.push([s, e]);
+        }
+      }
+
+      // Fallback: if nothing detected, scan the whole image as 1 line
+      if (merged.length === 0) return [work];
+
+      // Crop each detected line with padding and tight horizontal bounds
+      const padY = 6; 
+      const lineCanvases = [];
+      for (const [s, e] of merged) {
+        const y0 = Math.max(0, s - padY);
+        const y1 = Math.min(height, e + padY);
+        const lh = y1 - y0;
+
+        // Trim empty left/right margins for this line
+        let minX = width, maxX = 0;
+        for (let y = y0; y < y1; y++) {
+          const rowOffset = y * width * 4;
+          for (let x = 0; x < width; x++) {
+            const idx = rowOffset + x * 4;
+            const gray = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+            if (gray < darkThreshold) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+            }
+          }
+        }
+        const padX = 12;
+        const x0 = Math.max(0, (minX < maxX ? minX : 0) - padX);
+        const x1 = Math.min(width, (minX < maxX ? maxX : width) + padX);
+        const lw = Math.max(10, x1 - x0);
+
+        const lc = document.createElement("canvas");
+        lc.width = lw;
+        lc.height = lh;
+        const lctx = lc.getContext("2d");
+        lctx.fillStyle = "#ffffff";
+        lctx.fillRect(0, 0, lw, lh);
+        lctx.drawImage(work, x0, y0, lw, lh, 0, 0, lw, lh);
+        lineCanvases.push(lc);
+      }
+
+      return lineCanvases;
+    }
+
+    // ==========================================
+    // 5. PREPROCESS & AUTO-LAYOUT CTC DECODE
+    // ==========================================
+    function canvasLineToTensor(lineCanvas) {
       const canvas = document.getElementById("preprocessCanvas");
-      const ctx = canvas.getContext("2d");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, IMG_W, IMG_H);
-      ctx.drawImage(img, 0, 0, IMG_W, IMG_H);
+
+      const scale = Math.min(IMG_W / lineCanvas.width, IMG_H / lineCanvas.height);
+      const drawW = Math.round(lineCanvas.width * scale);
+      const drawH = Math.round(lineCanvas.height * scale);
+      const offsetY = Math.floor((IMG_H - drawH) / 2);
+      ctx.drawImage(lineCanvas, 0, offsetY, drawW, drawH);
 
       const { data } = ctx.getImageData(0, 0, IMG_W, IMG_H);
-      const floatData = new Float32Array(IMG_H * IMG_W);
-      for (let i = 0; i < IMG_H * IMG_W; i++) {
-        const r = data[i * 4];
-        const g = data[i * 4 + 1];
-        const b = data[i * 4 + 2];
-        // Grayscale normalized to [0.0, 1.0] matching training pipeline
-        floatData[i] = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+      const totalPixels = IMG_H * IMG_W;
+      const grays = new Float32Array(totalPixels);
+
+      let sum = 0;
+      for (let i = 0; i < totalPixels; i++) {
+        const g = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255.0;
+        grays[i] = g;
+        sum += g;
       }
+
+      // Auto-detect dark background (white text) and invert if needed
+      const isDarkBg = (sum / totalPixels) < 0.5;
+      const floatData = new Float32Array(totalPixels);
+      for (let i = 0; i < totalPixels; i++) {
+        let val = isDarkBg ? (1.0 - grays[i]) : grays[i];
+// Boost contrast on thin gray text: darken mid-tones, keep background pure white
+if (val > 0.90) val = 1.0;
+else if (val < 0.35) val = 0.0;
+else val = (val - 0.35) / 0.55;
+floatData[i] = (val - 0.5) / 0.5;
+
+      }
+
       return new ort.Tensor("float32", floatData, [1, 1, IMG_H, IMG_W]);
     }
 
-function decodeCTC(outputTensor) {
-  console.log("Output dims:", outputTensor.dims);
-  console.log("Charset size:", Object.keys(idx2char).length);
-  const [T, B, C] = outputTensor.dims;
-  const data = outputTensor.data;
-  const rawIds = [];
-  let prev = 0;
-  let result = "";
-  for (let t = 0; t < T; t++) {
-    const offset = t * B * C;
-    let maxIdx = 0;
-    let maxVal = -Infinity;
-    for (let c = 0; c < C; c++) {
-      const val = data[offset + c];
-      if (val > maxVal) {
-        maxVal = val;
-        maxIdx = c;
+    function decodeCTC(outputTensor) {
+      const dims = outputTensor.dims;
+      const data = outputTensor.data;
+
+      let T, C, getVal;
+      if (dims.length === 3 && dims[0] === 1) {
+        T = dims[1];
+        C = dims[2];
+        getVal = (t, c) => data[t * C + c];
+      } else {
+        T = dims[0];
+        const B = dims[1];
+        C = dims[2];
+        getVal = (t, c) => data[t * B * C + c];
       }
-    }
-    rawIds.push(maxIdx);
-    if (maxIdx !== 0 && maxIdx !== prev) {
-      result += idx2char[maxIdx] || "";
-    }
-    prev = maxIdx;
-  }
-  console.log("First 30 predicted IDs:", rawIds.slice(0, 30));
-  console.log("Decoded result:", result);
-  return result;
-}
 
+      let prev = 0;
+      let result = "";
+      let nonZero = 0;
+      for (let t = 0; t < T; t++) {
+        let maxIdx = 0;
+        let maxVal = -Infinity;
+        for (let c = 0; c < C; c++) {
+          const val = getVal(t, c);
+          if (val > maxVal) {
+            maxVal = val;
+            maxIdx = c;
+          }
+        }
+        if (maxIdx !== 0) nonZero++;
+        if (maxIdx !== 0 && maxIdx !== prev) {
+          result += idx2char[maxIdx] || "";
+        }
+        prev = maxIdx;
+      }
+      return { text: result, nonZero, T, dims };
+    }
 
     // ==========================================
-    // 5. EVENT HANDLERS
+    // 6. EVENT HANDLERS (IMAGE + PDF)
     // ==========================================
-    document.getElementById("imageInput").addEventListener("change", (e) => {
+    function showPreview(img) {
+      selectedImg = img;
+      const box = document.getElementById("previewBox");
+      box.innerHTML = "";
+      const preview = document.createElement("img");
+      preview.src = img.src;
+      box.appendChild(preview);
+      if (session) document.getElementById("scanBtn").disabled = false;
+    }
+
+    document.getElementById("imageInput").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        selectedImg = img;
-        const box = document.getElementById("previewBox");
-        box.innerHTML = "";
-        const preview = document.createElement("img");
-        preview.src = url;
-        box.appendChild(preview);
-        if (session) document.getElementById("scanBtn").disabled = false;
-      };
-      img.src = url;
+
+      if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+        try {
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          const page = await pdf.getPage(1);
+          const viewport = page.getViewport({ scale: 2.0 });
+
+          const pdfCanvas = document.createElement("canvas");
+          pdfCanvas.width = viewport.width;
+          pdfCanvas.height = viewport.height;
+          await page.render({ canvasContext: pdfCanvas.getContext("2d"), viewport }).promise;
+
+          const img = new Image();
+          img.onload = () => showPreview(img);
+          img.src = pdfCanvas.toDataURL("image/png");
+        } catch (err) {
+          console.error("PDF render error:", err);
+        }
+      } else {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => showPreview(img);
+        img.src = url;
+      }
     });
 
     document.getElementById("scanBtn").addEventListener("click", async () => {
@@ -374,16 +534,31 @@ function decodeCTC(outputTensor) {
       const scanBtn = document.getElementById("scanBtn");
       scanBtn.disabled = true;
       setStatus("scanning");
+
       try {
-        const inputTensor = imageToTensor(selectedImg);
-        const feeds = { [session.inputNames[0]]: inputTensor };
-        const results = await session.run(feeds);
-        const output = results[session.outputNames[0]];
-        document.getElementById("output").value = decodeCTC(output);
+        const lineCanvases = splitIntoLines(selectedImg);
+        const outLines = [];
+        let totalNonZero = 0;
+
+        for (let i = 0; i < lineCanvases.length; i++) {
+          const inputTensor = canvasLineToTensor(lineCanvases[i]);
+          const feeds = { [session.inputNames[0]]: inputTensor };
+          const results = await session.run(feeds);
+          const output = results[session.outputNames[0]];
+          const decoded = decodeCTC(output);
+          totalNonZero += decoded.nonZero;
+          if (decoded.text.trim().length > 0) {
+            outLines.push(decoded.text);
+          }
+        }
+
+        document.getElementById("output").value = outLines.join("\n");
+        document.getElementById("debugInfo").textContent =
+          `detectedLines=${lineCanvases.length} | outputLines=${outLines.length} | totalNonZero=${totalNonZero}`;
         setStatus("done");
       } catch (err) {
         console.error(err);
-        setStatus("loadError");
+        document.getElementById("status").textContent = "Error: " + err.message;
       } finally {
         scanBtn.disabled = false;
       }
