@@ -318,30 +318,36 @@
       return new ort.Tensor("float32", floatData, [1, 1, IMG_H, IMG_W]);
     }
 
-    function decodeCTC(outputTensor) {
-      // Output shape: (T=128, B=1, C=277)
-      const [T, B, C] = outputTensor.dims;
-      const data = outputTensor.data;
-      let prev = 0;
-      let result = "";
-      for (let t = 0; t < T; t++) {
-        const offset = t * B * C;
-        let maxIdx = 0;
-        let maxVal = -Infinity;
-        for (let c = 0; c < C; c++) {
-          const val = data[offset + c];
-          if (val > maxVal) {
-            maxVal = val;
-            maxIdx = c;
-          }
-        }
-        if (maxIdx !== 0 && maxIdx !== prev) {
-          result += idx2char[maxIdx] || "";
-        }
-        prev = maxIdx;
+function decodeCTC(outputTensor) {
+  console.log("Output dims:", outputTensor.dims);
+  console.log("Charset size:", Object.keys(idx2char).length);
+  const [T, B, C] = outputTensor.dims;
+  const data = outputTensor.data;
+  const rawIds = [];
+  let prev = 0;
+  let result = "";
+  for (let t = 0; t < T; t++) {
+    const offset = t * B * C;
+    let maxIdx = 0;
+    let maxVal = -Infinity;
+    for (let c = 0; c < C; c++) {
+      const val = data[offset + c];
+      if (val > maxVal) {
+        maxVal = val;
+        maxIdx = c;
       }
-      return result;
     }
+    rawIds.push(maxIdx);
+    if (maxIdx !== 0 && maxIdx !== prev) {
+      result += idx2char[maxIdx] || "";
+    }
+    prev = maxIdx;
+  }
+  console.log("First 30 predicted IDs:", rawIds.slice(0, 30));
+  console.log("Decoded result:", result);
+  return result;
+}
+
 
     // ==========================================
     // 5. EVENT HANDLERS
