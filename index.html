@@ -165,7 +165,7 @@
       <div>
         <h1 data-i18n="title">Mon OCR — OCR မန်</h1>
         <p class="subtitle" data-i18n="subtitle">စက်ဗှ်လိက်မန် (Mon Text Recognition)</p>
-        <span class="badge" data-i18n="autoBadge">Multi-Engine (MonCRNN128 / Surya / Myanmar)</span>
+        <span class="badge" data-i18n="autoBadge">Browser-Only (MonCRNN128 / Myanmar)</span>
       </div>
       <button id="langToggle" type="button">ဘာသာမန် (Mon)</button>
     </header>
@@ -176,9 +176,8 @@
         <input id="imageInput" type="file" accept="image/*,.pdf,application/pdf" />
 
         <select id="modelSelect">
-          <option value="moncrnn">Mon OCR (MonCRNN128 ONNX — Local)</option>
-          <option value="surya">Surya Mon OCR (saikchan/surya-mon-ocr API)</option>
-          <option value="myanmar">Burmese / Myanmar OCR (Tesseract mya)</option>
+          <option value="moncrnn">Mon</option>
+          <option value="myanmar">Myanmar)</option>
         </select>
 
         <button id="scanBtn" class="primary" type="button" disabled data-i18n="scanBtn">Scan Text</button>
@@ -208,13 +207,11 @@
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
     // ==========================================
-    // 1. MODEL, CHARSET & API URLs
+    // 1. MODEL & CHARSET URLs
     // ==========================================
     // Swap MODEL_URL to moncrnn128_v3_colab.onnx once uploaded to Hugging Face
-    const MODEL_URL     = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/moncrnn128_v2.2.onnx";
-    const CHARSET_URL   = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/charset.txt";
-    // Point SURYA_API_URL to your running backend / tunnel for saikchan/surya-mon-ocr
-    const SURYA_API_URL = "http://localhost:8000/ocr";
+    const MODEL_URL   = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/moncrnn128_v2.2.onnx";
+    const CHARSET_URL = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/charset.txt";
 
     const IMG_H = 160;
     const IMG_W = 1024;
@@ -227,7 +224,7 @@
         toggle: "ဘာသာမန် (Mon)",
         title: "Mon OCR — OCR မန်",
         subtitle: "Mon Text Recognition",
-        autoBadge: "Multi-Engine (MonCRNN128 / Surya / Myanmar)",
+        autoBadge: "Browser-Only (MonCRNN128 / Myanmar)",
         uploadBtn: "Upload Image / PDF",
         scanBtn: "Scan Text",
         copyBtn: "Copy Text",
@@ -319,7 +316,7 @@
     }
 
     // ==========================================
-    // 4. ROBUST MULTI-LINE SPLITTER (for MonCRNN128 only)
+    // 4. ROBUST MULTI-LINE SPLITTER (for MonCRNN128)
     // ==========================================
     function splitIntoLines(img) {
       const scaleFactor = img.height < 800 ? 2 : 1;
@@ -503,7 +500,7 @@
     }
 
     // ==========================================
-    // 6. EVENT HANDLERS (IMAGE + PDF + 3 ENGINES)
+    // 6. EVENT HANDLERS (IMAGE + PDF + 2 ENGINES)
     // ==========================================
     function showPreview(img) {
       selectedImg = img;
@@ -580,25 +577,6 @@
           document.getElementById("output").value = outLines.join("\n");
           document.getElementById("debugInfo").textContent =
             `engine=MonCRNN128 | detectedLines=${lineCanvases.length} | outputLines=${outLines.length} | totalNonZero=${totalNonZero}`;
-
-        } else if (mode === "surya") {
-          // Sends raw RGB image directly so Surya's own detector/preprocessor runs untouched
-          const rawCanvas = document.createElement("canvas");
-          rawCanvas.width = selectedImg.width;
-          rawCanvas.height = selectedImg.height;
-          rawCanvas.getContext("2d").drawImage(selectedImg, 0, 0);
-          const blob = await new Promise((resolve) => rawCanvas.toBlob(resolve, "image/png"));
-
-          const formData = new FormData();
-          formData.append("file", blob, "image.png");
-
-          const resp = await fetch(SURYA_API_URL, { method: "POST", body: formData });
-          if (!resp.ok) throw new Error(`Surya API HTTP ${resp.status} — check SURYA_API_URL`);
-          const data = await resp.json();
-
-          document.getElementById("output").value = data.text || "";
-          document.getElementById("debugInfo").textContent =
-            `engine=saikchan/surya-mon-ocr | rawRGB=${rawCanvas.width}x${rawCanvas.height}`;
 
         } else if (mode === "myanmar") {
           document.getElementById("debugInfo").textContent =
