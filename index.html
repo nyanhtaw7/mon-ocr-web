@@ -6,6 +6,7 @@
   <title>Mon OCR — OCR မန်</title>
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --bg: #f6f7f9;
@@ -72,7 +73,7 @@
       align-items: center;
       margin-bottom: 14px;
     }
-    button, .file-label {
+    button, .file-label, select {
       cursor: pointer;
       border: 1px solid var(--border);
       background: #fff;
@@ -83,7 +84,7 @@
       font-weight: 500;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
-    button:hover, .file-label:hover {
+    button:hover, .file-label:hover, select:hover {
       background: #f0f2f5;
     }
     button.primary {
@@ -164,7 +165,7 @@
       <div>
         <h1 data-i18n="title">Mon OCR — OCR မန်</h1>
         <p class="subtitle" data-i18n="subtitle">စက်ဗှ်လိက်မန် (Mon Text Recognition)</p>
-        <span class="badge" data-i18n="autoBadge">Auto-detects Mon (Multi-Line + Photos)</span>
+        <span class="badge" data-i18n="autoBadge">Multi-Engine (MonCRNN128 / Surya / Myanmar)</span>
       </div>
       <button id="langToggle" type="button">ဘာသာမန် (Mon)</button>
     </header>
@@ -173,6 +174,13 @@
       <div class="controls">
         <label for="imageInput" class="file-label" data-i18n="uploadBtn">Upload Image / PDF</label>
         <input id="imageInput" type="file" accept="image/*,.pdf,application/pdf" />
+
+        <select id="modelSelect">
+          <option value="moncrnn">Mon OCR (MonCRNN128 ONNX — Local)</option>
+          <option value="surya">Surya Mon OCR (saikchan/surya-mon-ocr API)</option>
+          <option value="myanmar">Burmese / Myanmar OCR (Tesseract mya)</option>
+        </select>
+
         <button id="scanBtn" class="primary" type="button" disabled data-i18n="scanBtn">Scan Text</button>
         <span id="status" class="status" data-i18n="loadingModel">Loading model...</span>
       </div>
@@ -200,11 +208,13 @@
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
     // ==========================================
-    // 1. MODEL & CHARSET URLs
-    // (Swap MODEL_URL to moncrnn128_v3_colab.onnx once uploaded)
+    // 1. MODEL, CHARSET & API URLs
     // ==========================================
-    const MODEL_URL   = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/moncrnn128_v2.2.onnx";
-    const CHARSET_URL = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/charset.txt";
+    // Swap MODEL_URL to moncrnn128_v3_colab.onnx once uploaded to Hugging Face
+    const MODEL_URL     = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/moncrnn128_v2.2.onnx";
+    const CHARSET_URL   = "https://huggingface.co/ntun1203/moncrnn128-ocr/resolve/main/charset.txt";
+    // Point SURYA_API_URL to your running backend / tunnel for saikchan/surya-mon-ocr
+    const SURYA_API_URL = "http://localhost:8000/ocr";
 
     const IMG_H = 160;
     const IMG_W = 1024;
@@ -217,7 +227,7 @@
         toggle: "ဘာသာမန် (Mon)",
         title: "Mon OCR — OCR မန်",
         subtitle: "Mon Text Recognition",
-        autoBadge: "Auto-detects Mon Text (Multi-Line + Photos)",
+        autoBadge: "Multi-Engine (MonCRNN128 / Surya / Myanmar)",
         uploadBtn: "Upload Image / PDF",
         scanBtn: "Scan Text",
         copyBtn: "Copy Text",
@@ -309,11 +319,9 @@
     }
 
     // ==========================================
-    // 4. ROBUST MULTI-LINE SPLITTER
-    // (Upscaling + Contrast Stretch + Adaptive Row Threshold)
+    // 4. ROBUST MULTI-LINE SPLITTER (for MonCRNN128 only)
     // ==========================================
     function splitIntoLines(img) {
-      // Upscale smaller screenshots so tight body lines separate cleanly
       const scaleFactor = img.height < 800 ? 2 : 1;
       const work = document.createElement("canvas");
       work.width = img.width * scaleFactor;
@@ -326,7 +334,6 @@
       const imgData = wctx.getImageData(0, 0, work.width, work.height);
       const { data, width, height } = imgData;
 
-      // Convert to grayscale & find min/max for contrast normalization
       const total = width * height;
       const gray = new Float32Array(total);
       let minG = 255, maxG = 0, sumG = 0;
@@ -339,7 +346,6 @@
         if (g > maxG) maxG = g;
       }
 
-      // Auto-invert if dark-mode screenshot (light text on dark background)
       const isDarkBg = (sumG / total) < 128;
       const range = Math.max(1, maxG - minG);
       const norm = new Uint8Array(total);
@@ -355,7 +361,6 @@
       }
       wctx.putImageData(imgData, 0, 0);
 
-      // Count dark ink pixels per row
       const rowCounts = new Float32Array(height);
       const inkThresh = 175;
       let maxRow = 0;
@@ -370,13 +375,11 @@
         if (count > maxRow) maxRow = count;
       }
 
-      // Light smoothing keeps thin Mon diacritics connected to their main row
       const smooth = new Float32Array(height);
       for (let y = 1; y < height - 1; y++) {
         smooth[y] = (rowCounts[y - 1] + rowCounts[y] * 2 + rowCounts[y + 1]) / 4;
       }
 
-      // Adaptive row threshold (4% of max row density)
       const lineThresh = Math.max(2, maxRow * 0.04);
       const minLineHeight = 10 * scaleFactor;
       const rawLines = [];
@@ -396,10 +399,8 @@
         rawLines.push([startY, height]);
       }
 
-      // Fallback: if nothing detected, return full image as 1 line
       if (rawLines.length === 0) return [work];
 
-      // Crop each line with proportional vertical padding and tight horizontal bounds
       const lineCanvases = [];
       for (const [s, e] of rawLines) {
         const lhRaw = e - s;
@@ -437,7 +438,7 @@
     }
 
     // ==========================================
-    // 5. PREPROCESS ([0..1] RANGE MATCHING TRAINING) & CTC DECODE
+    // 5. PREPROCESS ([0..1] RANGE) & CTC DECODE
     // ==========================================
     function canvasLineToTensor(lineCanvas) {
       const canvas = document.getElementById("preprocessCanvas");
@@ -446,7 +447,6 @@
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, IMG_W, IMG_H);
 
-      // Preserve aspect ratio so thin Mon diacritics are not squished
       const scale = Math.min(IMG_W / lineCanvas.width, IMG_H / lineCanvas.height);
       const drawW = Math.round(lineCanvas.width * scale);
       const drawH = Math.round(lineCanvas.height * scale);
@@ -457,10 +457,8 @@
       const totalPixels = IMG_H * IMG_W;
       const floatData = new Float32Array(totalPixels);
 
-      // Match training normalization: [0.0 .. 1.0] grayscale
       for (let i = 0; i < totalPixels; i++) {
-        const g = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255.0;
-        floatData[i] = g;
+        floatData[i] = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255.0;
       }
 
       return new ort.Tensor("float32", floatData, [1, 1, IMG_H, IMG_W]);
@@ -505,7 +503,7 @@
     }
 
     // ==========================================
-    // 6. EVENT HANDLERS (IMAGE + PDF)
+    // 6. EVENT HANDLERS (IMAGE + PDF + 3 ENGINES)
     // ==========================================
     function showPreview(img) {
       selectedImg = img;
@@ -514,8 +512,16 @@
       const preview = document.createElement("img");
       preview.src = img.src;
       box.appendChild(preview);
-      if (session) document.getElementById("scanBtn").disabled = false;
+      const mode = document.getElementById("modelSelect").value;
+      if (mode !== "moncrnn" || session) {
+        document.getElementById("scanBtn").disabled = false;
+      }
     }
+
+    document.getElementById("modelSelect").addEventListener("change", (e) => {
+      if (!selectedImg) return;
+      document.getElementById("scanBtn").disabled = (e.target.value === "moncrnn" && !session);
+    });
 
     document.getElementById("imageInput").addEventListener("change", async (e) => {
       const file = e.target.files[0];
@@ -548,31 +554,67 @@
     });
 
     document.getElementById("scanBtn").addEventListener("click", async () => {
-      if (!session || !selectedImg) return;
+      if (!selectedImg) return;
+      const mode = document.getElementById("modelSelect").value;
       const scanBtn = document.getElementById("scanBtn");
       scanBtn.disabled = true;
       setStatus("scanning");
 
       try {
-        const lineCanvases = splitIntoLines(selectedImg);
-        const outLines = [];
-        let totalNonZero = 0;
+        if (mode === "moncrnn") {
+          if (!session) throw new Error("MonCRNN model not loaded yet.");
+          const lineCanvases = splitIntoLines(selectedImg);
+          const outLines = [];
+          let totalNonZero = 0;
 
-        for (let i = 0; i < lineCanvases.length; i++) {
-          const inputTensor = canvasLineToTensor(lineCanvases[i]);
-          const feeds = { [session.inputNames[0]]: inputTensor };
-          const results = await session.run(feeds);
-          const output = results[session.outputNames[0]];
-          const decoded = decodeCTC(output);
-          totalNonZero += decoded.nonZero;
-          if (decoded.text.trim().length > 0) {
-            outLines.push(decoded.text);
+          for (let i = 0; i < lineCanvases.length; i++) {
+            const inputTensor = canvasLineToTensor(lineCanvases[i]);
+            const feeds = { [session.inputNames[0]]: inputTensor };
+            const results = await session.run(feeds);
+            const output = results[session.outputNames[0]];
+            const decoded = decodeCTC(output);
+            totalNonZero += decoded.nonZero;
+            if (decoded.text.trim().length > 0) outLines.push(decoded.text);
           }
+
+          document.getElementById("output").value = outLines.join("\n");
+          document.getElementById("debugInfo").textContent =
+            `engine=MonCRNN128 | detectedLines=${lineCanvases.length} | outputLines=${outLines.length} | totalNonZero=${totalNonZero}`;
+
+        } else if (mode === "surya") {
+          // Sends raw RGB image directly so Surya's own detector/preprocessor runs untouched
+          const rawCanvas = document.createElement("canvas");
+          rawCanvas.width = selectedImg.width;
+          rawCanvas.height = selectedImg.height;
+          rawCanvas.getContext("2d").drawImage(selectedImg, 0, 0);
+          const blob = await new Promise((resolve) => rawCanvas.toBlob(resolve, "image/png"));
+
+          const formData = new FormData();
+          formData.append("file", blob, "image.png");
+
+          const resp = await fetch(SURYA_API_URL, { method: "POST", body: formData });
+          if (!resp.ok) throw new Error(`Surya API HTTP ${resp.status} — check SURYA_API_URL`);
+          const data = await resp.json();
+
+          document.getElementById("output").value = data.text || "";
+          document.getElementById("debugInfo").textContent =
+            `engine=saikchan/surya-mon-ocr | rawRGB=${rawCanvas.width}x${rawCanvas.height}`;
+
+        } else if (mode === "myanmar") {
+          document.getElementById("debugInfo").textContent =
+            "engine=Tesseract.js (mya) — loading language data...";
+          const { data: { text } } = await Tesseract.recognize(selectedImg.src, "mya", {
+            logger: (m) => {
+              if (m.status === "recognizing text") {
+                document.getElementById("status").textContent =
+                  `Scanning... ${Math.round(m.progress * 100)}%`;
+              }
+            }
+          });
+          document.getElementById("output").value = text.trim();
+          document.getElementById("debugInfo").textContent = "engine=Tesseract.js (mya)";
         }
 
-        document.getElementById("output").value = outLines.join("\n");
-        document.getElementById("debugInfo").textContent =
-          `detectedLines=${lineCanvases.length} | outputLines=${outLines.length} | totalNonZero=${totalNonZero}`;
         setStatus("done");
       } catch (err) {
         console.error(err);
